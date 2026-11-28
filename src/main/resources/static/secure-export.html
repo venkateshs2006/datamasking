@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="/js/export-config.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -881,9 +882,9 @@
         userDepartments = data.departments || [];
 
         loadQwenConfig();
-        fetchConnections();
         loadRandomSalt();
         toggleStorageOptions();
+        fetchConnections().then(() => applyExportedJobConfig());
     });
 
     async function logout() {
@@ -1291,6 +1292,45 @@
         validateStep1();
     }
 
+    async function applyExportedJobConfig() {
+        if (!window.ExportConfigHelper) return;
+        const exportJobId = ExportConfigHelper.getExportJobId();
+        if (!exportJobId) return;
+
+        const job = await ExportConfigHelper.fetchJobConfig(exportJobId);
+        if (!job || !job.configDetails) return;
+
+        const cfg = job.configDetails;
+        const srcSelect = document.getElementById('sourceId');
+
+        if (cfg.source && ExportConfigHelper.selectOption(srcSelect, cfg.source.id)) {
+            validateStep1();
+            await fetchSchemas('source');
+            if (cfg.source.schema) {
+                ExportConfigHelper.selectOption(document.getElementById('sourceSchema'), cfg.source.schema);
+            }
+        }
+
+        const st = cfg.storage || cfg.dest || {};
+        const stType = (st.type || ((st.dest_dir || st.path) && !st.id ? 'local' : 'cos')).toLowerCase() === 'local' ? 'local' : 'cos';
+        const stRadio = document.querySelector(`input[name="storage-type"][value="${stType}"]`);
+        if (stRadio) {
+            stRadio.checked = true;
+            toggleStorageOptions();
+        }
+        const stSelect = stType === 'cos' ? document.getElementById('cos-connection') : document.getElementById('local-connection');
+        ExportConfigHelper.selectOption(stSelect, st.id || st.cosId, st.path || st.dest_dir || st.destDir);
+
+        if (cfg.rules) {
+            ExportConfigHelper.applyMaskingRules(state, cfg.rules, { useConstraintFields: false });
+            ExportConfigHelper.restoreFphKey(cfg.rules.maskingKey);
+        }
+
+        ExportConfigHelper.setMigrationName(job);
+        ExportConfigHelper.showExportBanner(job);
+        validateStep1();
+    }
+
     function toggleStorageOptions() {
         const storageType = document.querySelector('input[name="storage-type"]:checked').value;
         const cosOption = document.getElementById('cos-storage-option');
@@ -1426,6 +1466,8 @@
                 const res = await fetch('/api/config/tables');
                 state.tables = await res.json();
                 renderAvailableTables();
+                renderSelectedTables();
+                validateStep2();
             } catch (e) {
                 alert("Connection failed.");
                 btn.innerHTML = origHtml;

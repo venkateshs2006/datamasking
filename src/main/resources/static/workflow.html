@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="/js/export-config.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -817,9 +818,9 @@
 
         userDepartments = data.departments || [];
 
-        fetchConnections();
         loadRandomSalt();
         loadQwenConfig();
+        fetchConnections().then(() => applyExportedJobConfig());
     });
 
     async function logout() {
@@ -1130,6 +1131,45 @@
         validateStep1();
     }
 
+    async function applyExportedJobConfig() {
+        if (!window.ExportConfigHelper) return;
+        const exportJobId = ExportConfigHelper.getExportJobId();
+        if (!exportJobId) return;
+
+        const job = await ExportConfigHelper.fetchJobConfig(exportJobId);
+        if (!job || !job.configDetails) return;
+
+        const cfg = job.configDetails;
+        const srcSelect = document.getElementById('sourceId');
+        const destSelect = document.getElementById('destId');
+
+        if (cfg.source && ExportConfigHelper.selectOption(srcSelect, cfg.source.id)) {
+            validateStep1();
+            await fetchSchemas('source');
+            if (cfg.source.schema) {
+                ExportConfigHelper.selectOption(document.getElementById('sourceSchema'), cfg.source.schema);
+            }
+        }
+
+        if (cfg.dest && ExportConfigHelper.selectOption(destSelect, cfg.dest.id)) {
+            if (typeof onDestConnectionChange === 'function') onDestConnectionChange();
+            validateStep1();
+            await fetchSchemas('dest');
+            if (cfg.dest.schema) {
+                ExportConfigHelper.selectOption(document.getElementById('destSchema'), cfg.dest.schema);
+            }
+        }
+
+        if (cfg.rules) {
+            ExportConfigHelper.applyMaskingRules(state, cfg.rules, { useConstraintFields: false });
+            ExportConfigHelper.restoreFphKey(cfg.rules.maskingKey);
+        }
+
+        ExportConfigHelper.setMigrationName(job);
+        ExportConfigHelper.showExportBanner(job);
+        validateStep1();
+    }
+
     async function createDestSchema() {
         const destId = document.getElementById('destId').value;
         if (!destId) return;
@@ -1280,6 +1320,8 @@
                 const res = await fetch('/api/config/tables');
                 state.tables = await res.json();
                 renderAvailableTables();
+                renderSelectedTables();
+                validateStep2();
             } catch (e) {
                 alert("Connection failed.");
                 btn.innerHTML = origHtml;

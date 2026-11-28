@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="/js/export-config.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -900,11 +901,16 @@
         userDepartments = data.departments || [];
 
         loadQwenConfig();
-        fetchConnections();
         loadRandomSalt();
         toggleSrcStorageOptions();
         toggleStorageOptions();
-        scanSourceFiles();
+        fetchConnections().then(async () => {
+            if (window.ExportConfigHelper && ExportConfigHelper.getExportJobId()) {
+                await applyExportedJobConfig();
+            } else {
+                scanSourceFiles();
+            }
+        });
     });
 
     async function logout() {
@@ -1344,6 +1350,49 @@
         validateStep1();
     }
 
+    async function applyExportedJobConfig() {
+        if (!window.ExportConfigHelper) return;
+        const exportJobId = ExportConfigHelper.getExportJobId();
+        if (!exportJobId) return;
+
+        const job = await ExportConfigHelper.fetchJobConfig(exportJobId);
+        if (!job || !job.configDetails) return;
+
+        const cfg = job.configDetails;
+
+        if (cfg.source) {
+            const srcType = (cfg.source.type || (cfg.source.cosId || cfg.source.id ? 'cos' : 'local')).toLowerCase() === 'cos' ? 'cos' : 'local';
+            const srcRadio = document.querySelector(`input[name="src-storage-type"][value="${srcType}"]`);
+            if (srcRadio) {
+                srcRadio.checked = true;
+                toggleSrcStorageOptions();
+            }
+            const srcSelect = srcType === 'local' ? document.getElementById('src-local-connection') : document.getElementById('src-cos-connection');
+            if (ExportConfigHelper.selectOption(srcSelect, cfg.source.cosId || cfg.source.id, cfg.source.path)) {
+                await scanSourceFiles();
+            }
+        }
+
+        const st = cfg.storage || cfg.dest || {};
+        const stType = (st.type || ((st.dest_dir || st.destDir || st.path) && !st.id && !st.cosId ? 'local' : 'cos')).toLowerCase() === 'local' ? 'local' : 'cos';
+        const stRadio = document.querySelector(`input[name="storage-type"][value="${stType}"]`);
+        if (stRadio) {
+            stRadio.checked = true;
+            toggleStorageOptions();
+        }
+        const stSelect = stType === 'cos' ? document.getElementById('cos-connection') : document.getElementById('local-connection');
+        ExportConfigHelper.selectOption(stSelect, st.id || st.cosId, st.path || st.dest_dir || st.destDir);
+
+        if (cfg.rules) {
+            ExportConfigHelper.applyMaskingRules(state, cfg.rules, { useConstraintFields: false });
+            ExportConfigHelper.restoreFphKey(cfg.rules.maskingKey);
+        }
+
+        ExportConfigHelper.setMigrationName(job);
+        ExportConfigHelper.showExportBanner(job);
+        validateStep1();
+    }
+
     function toggleSrcStorageOptions() {
         const srcStorageType = document.querySelector('input[name="src-storage-type"]:checked').value;
         const localOpt = document.getElementById('src-local-option');
@@ -1559,6 +1608,8 @@
                     await scanSourceFiles();
                 }
                 renderAvailableTables();
+                renderSelectedTables();
+                validateStep2();
             } catch (e) {
                 alert("Failed to retrieve JSON files from storage.");
                 btn.innerHTML = origHtml;

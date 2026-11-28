@@ -7,6 +7,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="/js/export-config.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -827,8 +828,7 @@
         userDepartments = data.departments || [];
 
         loadQwenConfig();
-        fetchConnections();
-        fetchCosConnections();
+        Promise.all([fetchConnections(), fetchCosConnections()]).then(() => applyExportedJobConfig());
     });
 
     async function logout() {
@@ -1141,6 +1141,53 @@
             else state.rules.destType = 'cos';
         }
 
+        validateStep1();
+    }
+
+    async function applyExportedJobConfig() {
+        if (!window.ExportConfigHelper) return;
+        const exportJobId = ExportConfigHelper.getExportJobId();
+        if (!exportJobId) return;
+
+        const job = await ExportConfigHelper.fetchJobConfig(exportJobId);
+        if (!job || !job.configDetails) return;
+
+        const cfg = job.configDetails;
+
+        if (cfg.source) {
+            const srcType = (cfg.source.storageType || 'local').toLowerCase() === 'cos' ? 'cos' : 'local';
+            const srcRadio = document.querySelector(`input[name="storageTypeSrc"][value="${srcType}"]`);
+            if (srcRadio) {
+                srcRadio.checked = true;
+                toggleStorageType('source');
+            }
+            const srcSelect = srcType === 'local' ? document.getElementById('sourceId') : document.getElementById('sourceCosId');
+            const srcMatched = ExportConfigHelper.selectOption(srcSelect, cfg.source.id, cfg.source.source_dir || cfg.source.path);
+            if (srcMatched) {
+                await fetchFiles();
+            }
+        }
+
+        if (cfg.dest) {
+            const destType = (cfg.dest.storageType || 'local').toLowerCase() === 'cos' ? 'cos' : 'local';
+            const destRadio = document.querySelector(`input[name="storageTypeDest"][value="${destType}"]`);
+            if (destRadio) {
+                destRadio.checked = true;
+                toggleStorageType('dest');
+            }
+            const destSelect = destType === 'local' ? document.getElementById('destId') : document.getElementById('destCosId');
+            ExportConfigHelper.selectOption(destSelect, cfg.dest.id, cfg.dest.dest_dir || cfg.dest.path);
+        }
+
+        if (cfg.rules) {
+            ExportConfigHelper.applyMaskingRules(state, cfg.rules, { useConstraintFields: true });
+            if (typeof renderTags === 'function') renderTags();
+            if (typeof renderAvailableKeys === 'function') renderAvailableKeys();
+            ExportConfigHelper.restoreFphKey(cfg.rules.maskingKey);
+        }
+
+        ExportConfigHelper.setMigrationName(job);
+        ExportConfigHelper.showExportBanner(job);
         validateStep1();
     }
 

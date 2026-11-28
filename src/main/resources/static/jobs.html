@@ -8,6 +8,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="/js/export-config.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -275,8 +276,14 @@
             <!-- Footer / Actions -->
             <div
                 class="px-8 py-5 border-t border-gray-200 bg-white shrink-0 rounded-b-xl flex justify-between items-center">
-                <button onclick="closeModal()"
-                    class="text-sm font-bold text-gray-500 hover:text-gray-700">CANCEL</button>
+                <div class="flex items-center space-x-3">
+                    <button onclick="closeModal()"
+                        class="text-sm font-bold text-gray-500 hover:text-gray-700">CANCEL</button>
+                    <button id="btnModalExportConfig" onclick="exportJobConfig(activeJobId, activeJobType)"
+                        class="hidden px-4 py-2 border border-emerald-200 bg-emerald-50 text-bnp-emerald font-bold rounded-lg text-xs hover:bg-emerald-100 transition-colors">
+                        <i class="fas fa-file-export mr-1.5"></i> EXPORT CONFIG
+                    </button>
+                </div>
 
                 <div id="approverActions" class="space-x-3 hidden">
                     <button onclick="rejectJob()"
@@ -426,6 +433,12 @@
                             actionBtn = `<button onclick="openReview('${job.id}')" class="text-gray-500 font-bold text-sm hover:underline">View Details</button>`;
                         }
 
+                        let exportBtn = '';
+                        const exportTargetUrl = window.ExportConfigHelper ? ExportConfigHelper.getTargetUrl(job.jobType) : null;
+                        if (exportTargetUrl && currentUserRole !== 'APPROVER') {
+                            exportBtn = `<button onclick="exportJobConfig('${job.id}', '${(job.jobType || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 border border-emerald-200 bg-emerald-50 text-bnp-emerald rounded text-xs font-bold hover:bg-emerald-100 transition-colors" title="Export source, destination & masking config to a new setup"><i class="fas fa-file-export mr-1"></i>Export Config</button>`;
+                        }
+
                         // Format destination subtext if available
                         let destSubtext = '';
                         const cfg = job.configDetails || {};
@@ -474,7 +487,9 @@
                             <td class="px-6 py-4 text-sm text-gray-600">${job.submittedBy || 'N/A'}</td>
                             <td class="px-6 py-4 text-sm text-gray-500">${date}</td>
                             <td class="px-6 py-4"><span class="badge badge-${job.status}">${job.status}</span></td>
-                            <td class="px-6 py-4 text-right">${actionBtn}</td>
+                            <td class="px-6 py-4 text-right">
+                                <div class="inline-flex items-center justify-end gap-2">${exportBtn}${actionBtn}</div>
+                            </td>
                         `;
                         tbody.appendChild(tr);
                     } catch (err) {
@@ -490,12 +505,33 @@
             }
         }
 
+        async function exportJobConfig(jobId, jobType) {
+            if (!jobId) return;
+            let resolvedType = jobType;
+            if (!resolvedType) {
+                const job = window.ExportConfigHelper ? await ExportConfigHelper.fetchJobConfig(jobId) : null;
+                resolvedType = job ? job.jobType : null;
+            }
+            const targetUrl = window.ExportConfigHelper ? ExportConfigHelper.getTargetUrl(resolvedType) : null;
+            if (!targetUrl) {
+                alert('Export Config is not supported for this job type (' + (resolvedType || 'unknown') + ').');
+                return;
+            }
+            window.location.href = `${targetUrl}?exportJobId=${encodeURIComponent(jobId)}`;
+        }
+
         async function openReview(id) {
             const res = await fetch(`/api/jobs/${id}`);
             const job = await res.json();
             activeJobId = job.id;
             activeJobType = job.jobType;
             activeJobConfig = job.configDetails || {};
+
+            const modalExportBtn = document.getElementById('btnModalExportConfig');
+            if (modalExportBtn) {
+                const canExport = window.ExportConfigHelper && ExportConfigHelper.getTargetUrl(job.jobType) && currentUserRole !== 'APPROVER';
+                modalExportBtn.classList.toggle('hidden', !canExport);
+            }
 
             document.getElementById('modalJobName').innerText = job.migrationName || 'Review Job Details';
             document.getElementById('modalJobId').innerText = 'ID: ' + job.id;
