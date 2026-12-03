@@ -23,7 +23,7 @@ public class JobRequest {
     private String jobType; // "postgres", "mongo", "json", "SECURE_EXPORT"
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "config_details", columnDefinition = "jsonb")
+    @Column(name = "config_details")
     private Map<String, Object> configDetails;
 
     @Column(name = "status", nullable = false)

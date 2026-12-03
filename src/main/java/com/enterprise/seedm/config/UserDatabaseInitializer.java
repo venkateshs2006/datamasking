@@ -12,6 +12,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 
 @Component
 @RequiredArgsConstructor
@@ -26,9 +27,18 @@ public class UserDatabaseInitializer {
     @PostConstruct
     public void init() {
         try {
-            // First, run the schema creation script
+            String scriptName = "db-scripts_1.sql";
+            try (Connection connection = dataSource.getConnection()) {
+                String dbProductName = connection.getMetaData().getDatabaseProductName();
+                if (dbProductName != null && dbProductName.toLowerCase().contains("h2")) {
+                    scriptName = "db-scripts-h2.sql";
+                }
+                log.info("Initializing database using script: {} (detected DB: {})", scriptName, dbProductName);
+            }
+
+            // First, run the schema creation and sample data script
             ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
-            populator.addScript(new ClassPathResource("db-scripts_1.sql"));
+            populator.addScript(new ClassPathResource(scriptName));
             populator.setContinueOnError(true); // Tables might already exist
             populator.execute(dataSource);
 
