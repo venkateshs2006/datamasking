@@ -2,7 +2,7 @@ spring:
   main:
     allow-bean-definition-overriding: true
   application:
-    name: anonify db migration
+    name: anonify-db-migration
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -16,68 +16,33 @@ spring:
       token: hvault
 
   datasource:
-    # Batch Metadata Database Configuration (Primary)
     batchdb:
-      # url: jdbc:postgresql://localhost:5432/batch_db
-      # username: postgres
-      # password: postgres
-      # driver-class-name: org.postgresql.Driver
-      # hikari:
-      #   maximum-pool-size: 10
-      #   minimum-idle: 2
-      datasource:
-        batchdb:
-          url: jdbc:h2:file:./data/anonify_db;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE
-          username: sa
-          password:
-          driver-class-name: org.h2.Driver
-          hikari:
-            maximum-pool-size: 10
-            minimum-idle: 2
-
-      h2:
-        console:
-          enabled: true
-          path: /h2-console
-
-      jpa:
-        hibernate:
-          ddl-auto: update
-        show-sql: false
-    # Source Database Configuration (Read-only)
-    source:
-      url: jdbc:postgresql://localhost:5432/source_db
-      username: postgres
-      password: postgres
-      driver-class-name: org.postgresql.Driver
+      url: jdbc:h2:file:./data/anonify_db;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE
+      username: sa
+      password: ""
+      driver-class-name: org.h2.Driver
       hikari:
         maximum-pool-size: 10
         minimum-idle: 2
 
-    # Destination Database Configuration (Write)
-    destination:
-      url: jdbc:postgresql://localhost:5432/destination_db
-      username: postgres
-      password: postgres
-      driver-class-name: org.postgresql.Driver
-      hikari:
-        maximum-pool-size: 10
-        minimum-idle: 2
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
 
   # Spring Batch Configuration
   batch:
     jdbc:
       initialize-schema: always
-      schema: classpath:batch-schema.sql
-      table-prefix: BATCH_
+      schema-location: classpath:batch-schema-h2.sql
+      table-prefix: V5_BATCH_
     job:
-      enabled: false  # Disable auto-start of the migration job on application startup
+      enabled: false # Disable auto-start of the migration job on application startup
 
-  # JPA Configuration (for Spring Batch metadata)
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: false
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
 
 # Server Configuration
 server:
@@ -117,5 +82,5 @@ seedm:
     checkpoint-interval: 1000
     masking-columns: testing.name,data.name
     masking-constraints: testing.id,testing.mydata_id,data.id
-    partial-masking-columns:
+    partial-masking-columns: ""
     masking-key: SecretKey123
